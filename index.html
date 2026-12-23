@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#3b5bdb">
+<title>Chatbook</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root { --brand:#3b5bdb; --bg:#fff; --soft:#f1f3f9; --text:#1a1d29; --muted:#6b7185; --mine:#dbe4ff; --line:#e4e7f0; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12141c; --soft:#1c1f2b; --text:#eceef5; --muted:#9298ab; --mine:#2b3a75; --line:#2a2e3d; } }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  body { font-family:system-ui, Roboto, sans-serif; background:var(--bg); color:var(--text); height:100dvh; overflow:hidden; }
+  button, input, textarea { font:inherit; color:inherit; }
+  button { border:0; background:none; cursor:pointer; }
+  .screen { position:fixed; inset:0; display:flex; flex-direction:column; background:var(--bg); max-width:640px; margin:0 auto; }
+  .hidden { display:none !important; }
+  header { background:var(--brand); color:#fff; display:flex; align-items:center; gap:10px; padding:12px 14px; min-height:60px; }
+  header h1 { font-size:20px; flex:1; }
+  header button { color:#fff; font-size:20px; padding:6px 8px; }
+  header .small { font-size:13px; border:1px solid #ffffff80; border-radius:16px; padding:5px 10px; }
+  .btn { background:var(--brand); color:#fff; border-radius:24px; padding:12px 20px; font-weight:600; }
+  .link { color:var(--brand); padding:8px; }
+  .field { width:100%; border:1px solid var(--line); background:var(--soft); border-radius:12px; padding:13px; }
+  #auth { justify-content:center; padding:28px; gap:12px; overflow-y:auto; }
+  #auth img { width:84px; margin:0 auto; border-radius:20px; }
+  #auth h1 { text-align:center; }
+  .error { color:#e03131; text-align:center; min-height:1.2em; font-size:14px; }
+  nav { display:flex; border-bottom:1px solid var(--line); }
+  nav button { flex:1; padding:13px; font-weight:600; color:var(--muted); border-bottom:3px solid transparent; }
+  nav button.on { color:var(--brand); border-color:var(--brand); }
+  .list { flex:1; overflow-y:auto; }
+  .row { display:flex; align-items:center; gap:12px; padding:12px 14px; width:100%; text-align:left; }
+  .row:active { background:var(--soft); }
+  .avatar { width:46px; height:46px; border-radius:50%; display:grid; place-items:center; color:#fff; font-weight:700; font-size:19px; flex:none; position:relative; }
+  .avatar.online::after { content:""; position:absolute; right:0; bottom:0; width:12px; height:12px; border-radius:50%; background:#2f9e44; border:2px solid var(--bg); }
+  .avatar.ring { outline:3px solid var(--brand); outline-offset:2px; }
+  .info { flex:1; min-width:0; }
+  .info b, .info span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .info span { color:var(--muted); font-size:14px; }
+  .badge { background:var(--brand); color:#fff; border-radius:12px; font-size:12px; padding:2px 8px; }
+  .empty { text-align:center; color:var(--muted); padding:40px 24px; }
+  #msgs { flex:1; overflow-y:auto; padding:12px; display:flex; flex-direction:column; gap:6px; background:var(--soft); }
+  .msg { max-width:82%; align-self:flex-start; background:var(--bg); border-radius:14px; padding:8px 11px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .msg.mine { align-self:flex-end; background:var(--mine); }
+  .msg small { display:block; text-align:right; color:var(--muted); font-size:11px; margin-top:2px; }
+  .msg img { display:block; max-width:100%; max-height:320px; border-radius:8px; min-width:120px; }
+  .msg audio { width:230px; max-width:100%; display:block; }
+  .tick.seen { color:#1c7ed6; font-weight:700; }
+  .day { align-self:center; font-size:12px; color:var(--muted); background:var(--bg); border-radius:10px; padding:3px 10px; }
+  #composer { display:flex; align-items:flex-end; gap:6px; padding:8px; }
+  #composer textarea { flex:1; resize:none; max-height:110px; border-radius:22px; }
+  .round { width:46px; height:46px; border-radius:50%; flex:none; font-size:21px; display:grid; place-items:center; }
+  .round.fill { background:var(--brand); color:#fff; }
+  .round.red { background:#e03131; color:#fff; }
+  #recording { flex:1; text-align:center; padding:12px; color:#e03131; font-weight:600; }
+  #viewer { background:#000; color:#fff; z-index:5; }
+  #viewerBody { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px; text-align:center; font-size:26px; overflow:hidden; white-space:pre-wrap; overflow-wrap:anywhere; }
+  #viewerBody img { max-width:100%; max-height:80%; }
+  #viewerBody p { font-size:17px; margin-top:12px; }
+  #call { background:#111522; color:#fff; z-index:10; max-width:none; }
+  #remote { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+  #local { position:absolute; right:14px; top:90px; width:100px; height:140px; object-fit:cover; border-radius:12px; transform:scaleX(-1); z-index:2; }
+  #callInfo { position:relative; text-align:center; padding-top:36px; z-index:1; text-shadow:0 1px 4px #000; }
+  #callInfo h2 { font-size:26px; }
+  #callButtons { position:absolute; bottom:calc(30px + env(safe-area-inset-bottom)); left:0; right:0; display:flex; justify-content:center; gap:22px; z-index:2; }
+  #callButtons .round { width:62px; height:62px; font-size:26px; background:#ffffff30; }
+  #callButtons .round.red { background:#e03131; }
+  #callButtons .round.green { background:#2f9e44; }
+  #callButtons .round.off { background:#fff; }
+  #toast { position:fixed; bottom:90px; left:50%; transform:translateX(-50%); background:#222; color:#fff; padding:10px 16px; border-radius:20px; z-index:20; font-size:14px; max-width:90%; text-align:center; }
+</style>
+</head>
+<body>
+
+<section id="auth" class="screen hidden">
+  <img src="icon-192.png" alt="">
+  <h1>Chatbook</h1>
+  <input id="name" class="field signup hidden" placeholder="Your name" maxlength="30">
+  <input id="username" class="field" placeholder="Username (small letters)" autocapitalize="none" autocomplete="username" maxlength="20">
+  <input id="password" class="field" type="password" placeholder="Password (6 or more)" autocomplete="current-password">
+  <input id="invite" class="field signup hidden" placeholder="Family invite code" autocapitalize="none">
+  <button id="authGo" class="btn">Log in</button>
+  <button id="authSwitch" class="link">New here? Create account</button>
+  <div id="authError" class="error"></div>
+</section>
+
+<section id="home" class="screen hidden">
+  <header><h1>Chatbook</h1>
+    <button id="installBtn" class="small hidden">Install</button>
+    <button id="notifyBtn" class="small hidden">Allow alerts</button>
+    <button id="logoutBtn" class="small">Log out</button>
+  </header>
+  <nav><button id="tabChats" class="on">Chats</button><button id="tabStatus">Status</button></nav>
+  <div id="chatList" class="list"></div>
+  <div id="statusPane" class="list hidden">
+    <div style="display:flex;gap:8px;padding:12px">
+      <button id="textStatusBtn" class="btn" style="flex:1">✏️ Text</button>
+      <button id="photoStatusBtn" class="btn" style="flex:1">📷 Photo</button>
+    </div>
+    <div id="statusList"></div>
+  </div>
+</section>
+
+<section id="chat" class="screen hidden">
+  <header>
+    <button id="backBtn" aria-label="Back">←</button>
+    <div class="info" style="color:#fff"><b id="peerName"></b><span id="peerState" style="color:#dbe4ff"></span></div>
+    <button id="voiceCallBtn" aria-label="Voice call">📞</button>
+    <button id="videoCallBtn" aria-label="Video call">🎥</button>
+  </header>
+  <div id="msgs"></div>
+  <div id="composer">
+    <button id="attachBtn" class="round" aria-label="Send photo">📷</button>
+    <textarea id="text" class="field" rows="1" placeholder="Message"></textarea>
+    <button id="cancelRec" class="round hidden" aria-label="Cancel recording">🗑️</button>
+    <div id="recording" class="hidden"></div>
+    <button id="sendBtn" class="round fill" aria-label="Record or send">🎤</button>
+  </div>
+</section>
+
+<section id="viewer" class="screen hidden">
+  <header style="background:#000"><button id="viewerClose">←</button><h1 id="viewerName"></h1><button id="viewerDelete">🗑️</button></header>
+  <div id="viewerBody"></div>
+</section>
+
+<section id="call" class="screen hidden">
+  <video id="remote" autoplay playsinline></video>
+  <video id="local" autoplay playsinline muted></video>
+  <div id="callInfo"><h2 id="callName"></h2><p id="callState"></p></div>
+  <div id="callButtons">
+    <button id="muteBtn" class="round" aria-label="Mute">🎙️</button>
+    <button id="camBtn" class="round" aria-label="Camera on or off">📹</button>
+    <button id="flipBtn" class="round" aria-label="Switch camera">🔄</button>
+    <button id="acceptBtn" class="round green" aria-label="Accept">📞</button>
+    <button id="hangBtn" class="round red" aria-label="End call">✖️</button>
+  </div>
+</section>
+
+<input id="photoInput" type="file" accept="image/*" class="hidden">
+<div id="toast" class="hidden"></div>
+
+<script src="config.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const SERVER = String(CHATBOOK_SERVER).trim().replace(/\/+$/, "");
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+
+let session = store.get("cb_session");
+let data;
+function reset() { data = { users: [], messages: [], mySeen: [], peers: [], statuses: [], after: 0, sigAfter: 0, loaded: false }; }
+reset();
+let peer = null, signupMode = false, timer = null, syncing = false, shown = "";
+const mediaCache = new Map();
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+let toastTimer;
+function toast(msg) {
+  $("toast").textContent = msg;
+  $("toast").classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").classList.add("hidden"), 3500);
+}
+const show = (id, on) => $(id).classList.toggle("hidden", !on);
+
+async function api(action, body = {}) {
+  let res;
+  try {
+    res = await fetch(`${SERVER}/api/${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(session ? { Authorization: `Bearer ${session.token}` } : {}) },
+      body: JSON.stringify(body),
+    });
+  } catch { throw new Error("No connection to server"); }
+  const out = await res.json().catch(() => ({ error: "Server address looks wrong" }));
+  if (res.status === 401) signedOut();
+  if (!res.ok || out.error) throw new Error(out.error || "Something went wrong");
+  return out;
+}
+
+/* ---------- login ---------- */
+async function stretch(password, username) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", iterations: 150000, salt: new TextEncoder().encode("chatbook:" + username) }, key, 256);
+  return btoa(String.fromCharCode(...new Uint8Array(bits)));
+}
+$("authSwitch").onclick = () => {
+  signupMode = !signupMode;
+  document.querySelectorAll(".signup").forEach((e) => e.classList.toggle("hidden", !signupMode));
+  $("authGo").textContent = signupMode ? "Create account" : "Log in";
+  $("authSwitch").textContent = signupMode ? "I already have an account" : "New here? Create account";
+  $("authError").textContent = "";
+};
+$("authGo").onclick = async () => {
+  const username = $("username").value.trim().toLowerCase();
+  const password = $("password").value;
+  $("authError").textContent = "";
+  if (!username || password.length < 6) return ($("authError").textContent = "Enter a username and a password of 6 or more");
+  $("authGo").disabled = true;
+  try {
+    session = await api(signupMode ? "register" : "login", {
+      username, pass: await stretch(password, username), name: $("name").value, invite: $("invite").value,
+    });
+    store.set("cb_session", session);
+    $("password").value = "";
+    start();
+  } catch (e) { $("authError").textContent = e.message; }
+  $("authGo").disabled = false;
+};
+function signedOut() {
+  if (!session) return;
+  session = null;
+  store.del("cb_session");
+  clearTimeout(timer);
+  endCall(false);
+  reset();
+  mediaCache.clear();
+  peer = null;
+  ["home", "chat", "viewer"].forEach((s) => show(s, false));
+  show("auth", true);
+}
+$("logoutBtn").onclick = async () => {
+  if (!confirm("Log out?")) return;
+  let endpoint;
+  try {
+    const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+    endpoint = sub?.endpoint;
+    await sub?.unsubscribe();
+  } catch {}
+  try { await api("logout", { endpoint }); } catch {}
+  signedOut();
+};
+
+/* ---------- sync ---------- */
+async function sync() {
+  clearTimeout(timer);
+  if (!session) return;
+  if (syncing) return schedule();
+  syncing = true;
+  const owner = session.token;
+  try {
+    const r = await api("sync", { after: data.after, sigAfter: data.sigAfter });
+    if (session?.token !== owner) return;
+    for (const m of r.messages) {
+      if (m.id > data.after) { data.messages.push(m); data.after = m.id; }
+    }
+    Object.assign(data, { users: r.users, mySeen: r.mySeen, peers: r.peers, statuses: r.statuses });
+    for (const s of r.signals) {
+      data.sigAfter = Math.max(data.sigAfter, s.id);
+      await onSignal(s);
+    }
+    data.loaded = r.messages.length < 300;
+    render();
+  } catch (e) {
+    if (session) $("peerState").textContent = "Connecting…";
+  } finally {
+    syncing = false;
+    schedule();
+  }
+}
+function schedule() {
+  clearTimeout(timer);
+  if (!session) return;
+  // When the app is in the background we stop asking (saves the free limit), unless on a call.
+  if (document.hidden && !call) return;
+  timer = setTimeout(sync, call ? 1500 : data.loaded ? 3000 : 100);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
+
+/* ---------- lists ---------- */
+const colors = ["#e8590c", "#2f9e44", "#1098ad", "#9c36b5", "#c2255c", "#3b5bdb"];
+function avatar(user, extra = "") {
+  const a = el("div", "avatar " + extra, user.name[0].toUpperCase());
+  a.style.background = colors[user.id % colors.length];
+  return a;
+}
+const clock = (ts) => new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const thread = (id) => data.messages.filter((m) => m.from_id === id || m.to_id === id);
+const preview = (m) => !m ? "Tap to chat" : m.type === "text" ? m.body : m.type === "voice" ? "🎤 Voice message" : m.type === "image" ? "📷 Photo" : "File expired";
+function row(user, title, sub, extra, onClick) {
+  const b = el("button", "row");
+  const info = el("div", "info");
+  info.append(el("b", "", title), el("span", "", sub));
+  b.append(avatar(user, extra), info);
+  b.onclick = onClick;
+  return b;
+}
+function render() {
+  const list = data.users.map((u) => {
+    const t = thread(u.id);
+    const seen = data.mySeen.find((r) => r.peer_id === u.id)?.seen || 0;
+    return { u, last: t[t.length - 1], unread: t.filter((m) => m.from_id === u.id && m.id > seen).length };
+  }).sort((a, b) => (b.last?.id || 0) - (a.last?.id || 0));
+
+  const key = JSON.stringify([list.map((x) => [x.u, x.last?.id, x.unread]), data.statuses.map((s) => s.id)]);
+  if (key !== shown) {
+    shown = key;
+    $("chatList").replaceChildren(...list.map(({ u, last, unread }) => {
+      const r = row(u, u.name, preview(last), u.online ? "online" : "", () => openChat(u.id));
+      if (unread) r.append(el("span", "badge", unread));
+      return r;
+    }));
+    if (!list.length) $("chatList").append(el("div", "empty", "No one else yet. Share the app link and invite code with your family and friends."));
+    renderStatuses();
+  }
+  if (peer) renderChat();
+}
+
+/* ---------- chat ---------- */
+let chatKey = "";
+function openChat(id) {
+  peer = id;
+  chatKey = "";
+  $("msgs").replaceChildren();
+  show("chat", true);
+  history.pushState({ view: "chat" }, "");
+  renderChat(true);
+}
+function renderChat(jump) {
+  const user = data.users.find((u) => u.id === peer);
+  if (!user) return;
+  const p = data.peers.find((r) => r.id === peer) || { delivered: 0, seen: 0 };
+  $("peerName").textContent = user.name;
+  $("peerState").textContent = p.typing ? "typing…" : user.online ? "online" : "offline";
+  const t = thread(peer);
+  const key = `${peer}:${t.length}:${t[t.length - 1]?.id}:${p.delivered}:${p.seen}`;
+  const last = t.filter((m) => m.from_id === peer).pop();
+  if (last && !document.hidden && !call) {
+    let mine = data.mySeen.find((r) => r.peer_id === peer);
+    if (!mine) data.mySeen.push((mine = { peer_id: peer, seen: 0 }));
+    if (mine.seen < last.id) { mine.seen = last.id; api("seen", { peer, id: last.id }).catch(() => {}); }
+  }
+  if (key === chatKey) return;
+  chatKey = key;
+  const box = $("msgs");
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  let day = "";
+  const wanted = [];
+  for (const m of t) {
+    const d = new Date(m.ts).toDateString();
+    if (d !== day) { day = d; wanted.push(el("div", "day", d)); }
+    wanted.push(bubble(m, p));
+  }
+  box.replaceChildren(...wanted);
+  if (jump || atBottom) box.scrollTop = box.scrollHeight;
+}
+const bubbles = new Map();
+function bubble(m, p) {
+  const mine = m.from_id === session.me.id;
+  const cacheKey = `${session.me.id}:${m.id}`;
+  let b = bubbles.get(cacheKey);
+  if (!b) {
+    b = el("div", "msg" + (mine ? " mine" : ""));
+    if (m.type === "text") b.append(el("div", "", m.body));
+    else if (m.type === "expired") b.append(el("i", "", "File expired"));
+    else {
+      const load = el("button", "link", m.type === "voice" ? `▶️ Voice message (${m.secs}s)` : "📷 Tap to view photo");
+      load.onclick = async () => {
+        load.disabled = true;
+        try {
+          const src = mediaCache.get(m.id) || (await api("media", { id: m.id })).body;
+          mediaCache.set(m.id, src);
+          const node = el(m.type === "voice" ? "audio" : "img");
+          if (m.type === "voice") node.controls = true;
+          node.src = src;
+          load.replaceWith(node);
+          if (m.type === "voice") node.play().catch(() => {});
+        } catch (e) { toast(e.message); load.disabled = false; }
+      };
+      b.append(load);
+    }
+    const meta = el("small", "", clock(m.ts));
+    if (mine) meta.append(el("span", "tick"));
+    b.append(meta);
+    bubbles.set(cacheKey, b);
+  }
+  if (mine) {
+    const tick = b.querySelector(".tick");
+    tick.textContent = p.delivered >= m.id ? " ✓✓" : " ✓";
+    tick.classList.toggle("seen", p.seen >= m.id);
+  }
+  return b;
+}
+
+async function sendMessage(type, body, secs, to = peer) {
+  await api("send", { to, type, body, secs });
+  await sync();
+  $("msgs").scrollTop = $("msgs").scrollHeight;
+}
+let lastTyping = 0;
+$("text").oninput = () => {
+  $("sendBtn").textContent = $("text").value.trim() ? "➤" : "🎤";
+  $("text").style.height = "auto";
+  $("text").style.height = $("text").scrollHeight + 2 + "px";
+  if (Date.now() - lastTyping > 4000 && $("text").value) { lastTyping = Date.now(); api("typing", { peer }).catch(() => {}); }
+};
+$("sendBtn").onpointerdown = (e) => e.preventDefault(); // keeps the keyboard open
+$("sendBtn").onclick = async () => {
+  if (recorder) return stopRecording(true);
+  const text = $("text").value.trim();
+  if (!text) return startRecording();
+  $("text").value = "";
+  $("text").oninput();
+  try { await sendMessage("text", text); }
+  catch (e) { toast(e.message); $("text").value = text; $("text").oninput(); }
+};
+
+/* ---------- voice messages ---------- */
+let recorder = null, recTimer = null, recStarting = false;
+function recordingUI(on) {
+  ["attachBtn", "text"].forEach((id) => show(id, !on));
+  show("cancelRec", on);
+  show("recording", on);
+  $("sendBtn").textContent = on ? "➤" : "🎤";
+}
+async function startRecording() {
+  if (recStarting || recorder) return;
+  recStarting = true;
+  const to = peer;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (peer !== to || call) return stream.getTracks().forEach((t) => t.stop());
+    const chunks = [];
+    const started = Date.now();
+    const rec = new MediaRecorder(stream, { audioBitsPerSecond: 24000 });
+    rec.ondataavailable = (e) => chunks.push(e.data);
+    rec.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      if (!rec.send) return;
+      try {
+        const url = await toDataURL(new Blob(chunks, { type: rec.mimeType || "audio/webm" }));
+        await sendMessage("voice", url, Math.max(1, Math.round((Date.now() - started) / 1000)), to);
+      } catch (e) { toast(e.message); }
+    };
+    rec.start();
+    recorder = rec;
+    recordingUI(true);
+    const tick = () => {
+      const s = Math.round((Date.now() - started) / 1000);
+      $("recording").textContent = `● Recording ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+      if (s >= 120) stopRecording(true);
+    };
+    tick();
+    recTimer = setInterval(tick, 500);
+  } catch { toast("Please allow the microphone"); }
+  finally { recStarting = false; }
+}
+function stopRecording(send) {
+  if (!recorder) return;
+  recorder.send = send;
+  recorder.stop();
+  recorder = null;
+  clearInterval(recTimer);
+  recordingUI(false);
+}
+$("cancelRec").onclick = () => stopRecording(false);
+const toDataURL = (blob) => new Promise((ok, no) => {
+  const r = new FileReader();
+  r.onload = () => ok(r.result);
+  r.onerror = no;
+  r.readAsDataURL(blob);
+});
+
+/* ---------- photos ---------- */
+async function shrink(file) {
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
+  const c = el("canvas");
+  c.width = Math.round(img.width * scale);
+  c.height = Math.round(img.height * scale);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.72);
+}
+function pickPhoto(done) {
+  $("photoInput").value = "";
+  $("photoInput").onchange = async () => {
+    const f = $("photoInput").files[0];
+    if (!f) return;
+    toast("Sending photo…");
+    try { await done(await shrink(f)); } catch (e) { toast(e.message || "Could not send photo"); }
+  };
+  $("photoInput").click();
+}
+$("attachBtn").onclick = () => { const to = peer; pickPhoto((url) => sendMessage("image", url, 0, to)); };
+
+/* ---------- status ---------- */
+function renderStatuses() {
+  const people = [{ ...session.me, name: session.me.name }, ...data.users];
+  const rows = [];
+  for (const u of people) {
+    const items = data.statuses.filter((s) => s.user_id === u.id);
+    if (items.length) rows.push(row(u, u.id === session.me.id ? "My status" : u.name,
+      `${items.length} update(s) · ${clock(items[items.length - 1].ts)}`, "ring", () => viewStatus(u, items, 0)));
+  }
+  $("statusList").replaceChildren(...rows);
+  if (!rows.length) $("statusList").append(el("div", "empty", "No status updates yet. They disappear after 24 hours."));
+}
+let viewing = null;
+async function viewStatus(user, items, i) {
+  const s = items[i];
+  if (!s) return closeViewer();
+  viewing = { user, items, i };
+  const mine = user.id === session.me.id;
+  $("viewerName").textContent = `${mine ? "My status" : user.name} (${i + 1}/${items.length})`;
+  show("viewerDelete", mine);
+  if ($("viewer").classList.contains("hidden")) { show("viewer", true); history.pushState({ view: "viewer" }, ""); }
+  const body = $("viewerBody");
+  body.replaceChildren(el("span", "", s.type === "text" ? s.body : "Loading…"));
+  if (s.type === "image") {
+    try {
+      const img = el("img");
+      img.src = (await api("statusMedia", { id: s.id })).body;
+      if (viewing?.items[viewing.i] !== s) return;
+      body.replaceChildren(img);
+      if (s.caption) body.append(el("p", "", s.caption));
+    } catch (e) { body.textContent = e.message; }
+  }
+}
+const closeViewer = () => { if (history.state?.view === "viewer") history.back(); else show("viewer", false); };
+$("viewerClose").onclick = closeViewer;
+$("viewerBody").onclick = () => viewing && viewStatus(viewing.user, viewing.items, viewing.i + 1);
+$("viewerDelete").onclick = async () => {
+  if (!confirm("Delete this status?")) return;
+  try { await api("deleteStatus", { id: viewing.items[viewing.i].id }); closeViewer(); sync(); } catch (e) { toast(e.message); }
+};
+async function postStatus(payload) {
+  await api("addStatus", payload);
+  toast("Status posted");
+  sync();
+}
+$("textStatusBtn").onclick = async () => {
+  const text = prompt("Type your status");
+  if (text?.trim()) { try { await postStatus({ type: "text", body: text }); } catch (e) { toast(e.message); } }
+};
+$("photoStatusBtn").onclick = () => pickPhoto((url) => postStatus({ type: "image", body: url, caption: prompt("Caption (optional)") || "" }));
+function tab(status) {
+  $("tabChats").classList.toggle("on", !status);
+  $("tabStatus").classList.toggle("on", status);
+  show("chatList", !status);
+  show("statusPane", status);
+}
+$("tabChats").onclick = () => tab(false);
+$("tabStatus").onclick = () => tab(true);
+
+/* ---------- back button ---------- */
+$("backBtn").onclick = () => history.back();
+window.addEventListener("popstate", () => {
+  if (!$("viewer").classList.contains("hidden")) { show("viewer", false); viewing = null; return; }
+  stopRecording(false);
+  peer = null;
+  show("chat", false);
+});
+
+/* ---------- calls ---------- */
+let call = null, ringTimer = null, audioCtx = null;
+function beep() {
+  try {
+    audioCtx ||= new AudioContext();
+    audioCtx.resume();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = 520;
+    g.gain.value = 0.15;
+    o.connect(g).connect(audioCtx.destination);
+    o.start();
+    o.stop(audioCtx.currentTime + 0.6);
+  } catch {}
+  navigator.vibrate?.([400, 200, 400]);
+}
+function ringing(on) {
+  clearInterval(ringTimer);
+  if (on) { beep(); ringTimer = setInterval(beep, 2000); }
+}
+function callUI(state) {
+  show("call", true);
+  $("callName").textContent = data.users.find((u) => u.id === call.peer)?.name || "Call";
+  $("callState").textContent = state;
+  const incoming = call.incoming && !call.accepted;
+  show("acceptBtn", incoming);
+  show("muteBtn", !incoming);
+  show("camBtn", !incoming && call.video);
+  show("flipBtn", !incoming && call.video);
+  show("local", !incoming && call.video);
+}
+const signal = (c, kind, extra = {}) => api("signal", { to: c.peer, callId: c.id, kind, data: extra });
+
+async function connect(c) {
+  c.stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: c.video ? { facingMode: "user", width: 640, height: 480 } : false });
+  if (call !== c) { c.stream.getTracks().forEach((t) => t.stop()); throw new Error("ended"); }
+  const { iceServers } = await api("ice");
+  if (call !== c) throw new Error("ended");
+  c.pc = new RTCPeerConnection({ iceServers });
+  c.stream.getTracks().forEach((t) => c.pc.addTrack(t, c.stream));
+  $("local").srcObject = c.stream;
+  c.pc.ontrack = (e) => { $("remote").srcObject = e.streams[0]; $("remote").play().catch(() => {}); };
+  c.pc.onconnectionstatechange = () => {
+    if (call !== c) return;
+    const s = c.pc.connectionState;
+    if (s === "connected") { clearTimeout(c.timeout); ringing(false); $("callState").textContent = "Connected"; }
+    if (s === "disconnected") $("callState").textContent = "Reconnecting…";
+    if (s === "failed") { toast("Call could not connect. See TURN in the guide."); endCall(true); }
+  };
+}
+// Collect all network routes first, then send them in one go.
+function gathered(pc) {
+  return new Promise((done) => {
+    if (pc.iceGatheringState === "complete") return done();
+    pc.addEventListener("icegatheringstatechange", () => pc.iceGatheringState === "complete" && done());
+    setTimeout(done, 3000);
+  });
+}
+async function startCall(video) {
+  if (call || !peer) return;
+  stopRecording(false);
+  const c = (call = { id: crypto.randomUUID(), peer, video, incoming: false });
+  callUI("Calling…");
+  sync();
+  try {
+    await connect(c);
+    await c.pc.setLocalDescription(await c.pc.createOffer());
+    await gathered(c.pc);
+    if (call !== c) return;
+    await signal(c, "offer", { sdp: c.pc.localDescription.sdp, video });
+    c.timeout = setTimeout(() => { toast("No answer"); endCall(true); }, 50000);
+  } catch (e) { callFailed(c, e); }
+}
+function callFailed(c, e) {
+  if (call !== c) return;
+  toast(e.name === "NotAllowedError" ? "Please allow microphone and camera" : e.message || "Call failed");
+  endCall(true);
+}
+async function onSignal(s) {
+  const d = JSON.parse(s.data);
+  if (s.kind === "offer") {
+    if (data.ended?.has(s.call_id)) return;
+    if (call) { if (call.id !== s.call_id) signal({ peer: s.from_id, id: s.call_id }, "end", { reason: "busy" }).catch(() => {}); return; }
+    stopRecording(false);
+    const c = (call = { id: s.call_id, peer: s.from_id, video: !!d.video, incoming: true, sdp: d.sdp });
+    callUI(c.video ? "Incoming video call" : "Incoming voice call");
+    ringing(true);
+    c.timeout = setTimeout(() => endCall(false), 50000);
+  } else if (s.kind === "answer" && call?.id === s.call_id) {
+    clearTimeout(call.timeout);
+    $("callState").textContent = "Connecting…";
+    const c = call;
+    await c.pc.setRemoteDescription({ type: "answer", sdp: d.sdp }).catch((e) => callFailed(c, e));
+  } else if (s.kind === "end") {
+    (data.ended ||= new Set()).add(s.call_id);
+    if (call?.id === s.call_id) { toast(d.reason === "busy" ? "Busy on another call" : "Call ended"); endCall(false); }
+  }
+}
+$("acceptBtn").onclick = async () => {
+  const c = call;
+  if (!c || c.accepted) return;
+  c.accepted = true;
+  ringing(false);
+  clearTimeout(c.timeout);
+  callUI("Connecting…");
+  try {
+    await connect(c);
+    await c.pc.setRemoteDescription({ type: "offer", sdp: c.sdp });
+    await c.pc.setLocalDescription(await c.pc.createAnswer());
+    await gathered(c.pc);
+    if (call !== c) return;
+    await signal(c, "answer", { sdp: c.pc.localDescription.sdp });
+    c.timeout = setTimeout(() => { toast("Call could not connect"); endCall(true); }, 30000);
+  } catch (e) { callFailed(c, e); }
+};
+function endCall(tell) {
+  const c = call;
+  if (!c) return;
+  call = null;
+  clearTimeout(c.timeout);
+  ringing(false);
+  if (tell) signal(c, "end").catch(() => {});
+  c.pc?.close();
+  c.stream?.getTracks().forEach((t) => t.stop());
+  $("remote").srcObject = $("local").srcObject = null;
+  $("muteBtn").classList.remove("off");
+  $("camBtn").classList.remove("off");
+  show("call", false);
+  schedule();
+}
+$("hangBtn").onclick = () => endCall(true);
+$("voiceCallBtn").onclick = () => startCall(false);
+$("videoCallBtn").onclick = () => startCall(true);
+function toggle(kind, btn) {
+  const t = call?.stream?.getTracks().find((x) => x.kind === kind);
+  if (!t) return;
+  t.enabled = !t.enabled;
+  $(btn).classList.toggle("off", !t.enabled);
+}
+$("muteBtn").onclick = () => toggle("audio", "muteBtn");
+$("camBtn").onclick = () => toggle("video", "camBtn");
+$("flipBtn").onclick = async () => {
+  const c = call;
+  if (!c?.stream || c.flipping) return;
+  c.flipping = true;
+  const old = c.stream.getVideoTracks()[0];
+  const facing = c.back ? "user" : "environment";
+  try {
+    old.stop(); // Android needs the first camera closed before opening the other
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } });
+    const track = s.getVideoTracks()[0];
+    if (call !== c) return track.stop();
+    await c.pc.getSenders().find((x) => x.track?.kind === "video")?.replaceTrack(track);
+    c.stream.removeTrack(old);
+    c.stream.addTrack(track);
+    c.back = !c.back;
+    $("local").style.transform = c.back ? "none" : "scaleX(-1)";
+    $("local").srcObject = c.stream;
+  } catch { toast("Could not switch camera"); }
+  c.flipping = false;
+};
+
+/* ---------- notifications and install ---------- */
+async function subscribePush() {
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) {
+    const { key } = await api("pushKey");
+    const raw = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+  }
+  await api("subscribe", { endpoint: sub.endpoint });
+}
+const canPush = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+$("notifyBtn").onclick = async () => {
+  if ((await Notification.requestPermission()) !== "granted") return toast("Alerts are blocked in phone settings");
+  try { await subscribePush(); show("notifyBtn", false); toast("Alerts are on"); }
+  catch (e) { toast("Could not turn on alerts"); }
+};
+let installEvent;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvent = e; show("installBtn", true); });
+$("installBtn").onclick = () => { installEvent?.prompt(); show("installBtn", false); };
+
+/* ---------- start ---------- */
+function start() {
+  show("auth", false);
+  show("home", true);
+  tab(false);
+  shown = "";
+  bubbles.clear();
+  sync();
+  if (canPush) {
+    show("notifyBtn", Notification.permission !== "granted");
+    if (Notification.permission === "granted") subscribePush().catch(() => {});
+  }
+}
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if (!/^https?:\/\//.test(SERVER)) {
+  show("auth", true);
+  $("authError").textContent = "Setup not finished: put your Worker address in config.js";
+  $("authGo").disabled = true;
+} else if (session) start();
+else show("auth", true);
+</script>
+</body>
+</html>
