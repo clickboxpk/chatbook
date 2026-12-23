@@ -145,6 +145,12 @@
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
+// Show any startup problem on screen instead of failing silently.
+window.addEventListener("error", (e) => {
+  const t = document.getElementById("toast");
+  t.textContent = "App error: " + e.message;
+  t.classList.remove("hidden");
+});
 const SERVER = String(CHATBOOK_SERVER).trim().replace(/\/+$/, "");
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
@@ -174,15 +180,26 @@ function toast(msg) {
 }
 const show = (id, on) => $(id).classList.toggle("hidden", !on);
 
+// Weak mobile internet often drops a request, so try again quietly.
+const SAFE_TO_RETRY = new Set(["sync", "login", "media", "statusMedia", "ice", "seen", "typing", "pushKey", "subscribe", "deleteStatus"]);
 async function api(action, body = {}) {
+  const tries = SAFE_TO_RETRY.has(action) ? 3 : 1;
   let res;
-  try {
-    res = await fetch(`${SERVER}/api/${action}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...(session ? { Authorization: `Bearer ${session.token}` } : {}) },
-      body: JSON.stringify(body),
-    });
-  } catch { throw new Error("No connection to server"); }
+  for (let i = 1; !res; i++) {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), action === "send" || action === "addStatus" ? 60000 : 15000);
+    try {
+      res = await fetch(`${SERVER}/api/${action}`, {
+        method: "POST",
+        signal: stop.signal,
+        headers: { "Content-Type": "application/json", ...(session ? { Authorization: `Bearer ${session.token}` } : {}) },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      if (i >= tries) throw new Error("Weak internet. Please try again.");
+      await new Promise((ok) => setTimeout(ok, i * 1000));
+    } finally { clearTimeout(timer); }
+  }
   const out = await res.json().catch(() => ({ error: "Server address looks wrong" }));
   if (res.status === 401) signedOut();
   if (!res.ok || out.error) throw new Error(out.error || "Something went wrong");
@@ -277,6 +294,7 @@ function schedule() {
   timer = setTimeout(sync, call ? 1500 : data.loaded ? 3000 : 100);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
+window.addEventListener("online", () => sync());
 
 /* ---------- lists ---------- */
 const colors = ["#e8590c", "#2f9e44", "#1098ad", "#9c36b5", "#c2255c", "#3b5bdb"];
@@ -440,7 +458,11 @@ async function startRecording() {
       if (!rec.send) return;
       try {
         const url = await toDataURL(new Blob(chunks, { type: rec.mimeType || "audio/webm" }));
-        await sendMessage("voice", url, Math.max(1, Math.round((Date.now() - started) / 1000)), to);
+        const secs = Math.max(1, Math.round((Date.now() - started) / 1000));
+        for (;;) {
+          try { await sendMessage("voice", url, secs, to); break; }
+          catch (e) { if (!confirm(`Voice message not sent (${e.message}). Try again?`)) break; }
+        }
       } catch (e) { toast(e.message); }
     };
     rec.start();

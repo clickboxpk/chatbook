@@ -1,4 +1,4 @@
-const CACHE = "chatbook-v1";
+const CACHE = "chatbook-v2";
 const FILES = ["./", "index.html", "config.js", "manifest.json", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -7,16 +7,18 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-// Always try the internet first so updates show up; use the saved copy when offline.
+// Open instantly from the saved copy, and fetch updates in the background for next time.
 self.addEventListener("fetch", (e) => {
-  if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(
-    fetch(e.request, { cache: "no-cache" }).then((res) => {
-      const copy = res.clone();
-      if (res.ok) caches.open(CACHE).then((c) => c.put(e.request, copy));
-      return res;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true }))
-  );
+  const url = new URL(e.request.url);
+  if (e.request.method !== "GET" || url.origin !== location.origin) return;
+  const fresh = fetch(e.request.url, { cache: "no-cache" }).then(async (res) => {
+    if (res.ok && !res.redirected) await (await caches.open(CACHE)).put(e.request.url, res.clone());
+    return res;
+  });
+  e.waitUntil(fresh.catch(() => {}));
+  // config.js holds the server address, so always prefer the newest one.
+  if (url.pathname.endsWith("/config.js")) return e.respondWith(fresh.catch(() => caches.match(e.request.url)));
+  e.respondWith(caches.match(e.request.url, { ignoreSearch: true }).then((saved) => saved || fresh));
 });
 self.addEventListener("push", (e) => {
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
